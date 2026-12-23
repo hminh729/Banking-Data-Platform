@@ -121,7 +121,7 @@ class Bank:
              when))[0]
 
     def record_order(self, payment_id: str, when: datetime, channel: str, reason: str | None,
-                     amount: int, customer_id: int, city: str, from_account: int,
+                     amount: int, customer_id: int, city: str, from_account: int | None,
                      to_account: int | None = None, card_id: int | None = None,
                      bank: str | None = None, counterparty: str | None = None,
                      merchant: str | None = None, mcc: str | None = None,
@@ -207,10 +207,14 @@ class Bank:
             elif reason is None and random.random() < 0.005:
                 reason = "TIMEOUT"
 
+            # SALARY là tiền đi VÀO: người gửi (công ty) ở ngoài ngân hàng nên from_account_id
+            # để trống, tài khoản của khách là bên nhận (to_account_id).
+            from_account, receiver = ((None, account_id) if channel == "SALARY"
+                                      else (account_id, to_account))
             self.record_order(payment_id, when, channel, reason, amount, customer_id, city,
-                              account_id, to_account, card_id, bank, counterparty, merchant,
+                              from_account, receiver, card_id, bank, counterparty, merchant,
                               mcc, purpose=PURPOSE[channel])
-            # SALARY is money coming in: the listed account is the receiver.
+            # SALARY is money coming in: only the receiver's ledger row is written.
             if reason is None:
                 if channel == "SALARY":
                     self.post(account_id, "CREDIT", "SALARY", amount, when, payment_id)
