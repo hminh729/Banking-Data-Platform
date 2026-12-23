@@ -7,6 +7,8 @@ Chạy:
 Cách sinh dữ liệu: API KHÔNG lưu gì và không có vòng lặp nền. Mỗi giá trị được
 tính ra từ (seed, tên chuỗi, thời điểm), nên hỏi cùng một thời điểm luôn ra cùng
 một kết quả. Nhờ vậy chạy lại (backfill) cho kết quả giống hệt lần trước.
+Chuỗi ngẫu nhiên và biểu lãi suất nằm trong rates.py để seed.py và db_writer.py
+đặt lãi suất bám theo đúng biểu lãi suất này.
 
 Biến môi trường:
     API_SEED        hạt giống ngẫu nhiên, mặc định 42
@@ -18,15 +20,14 @@ from __future__ import annotations
 import math
 import os
 import random
-import threading
 from datetime import date, datetime, timedelta, timezone
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from pydantic import BaseModel
 
-SEED = int(os.environ.get("API_SEED", "42"))
+from rates import EPOCH, LOCK, PATHS, deposit_rate, loan_rate, mean_reverting, month_index, shock
+
 ERROR_RATE = float(os.environ.get("API_ERROR_RATE", "0.03"))
-EPOCH = date(2020, 1, 1)        # dữ liệu bắt đầu từ ngày này
 BASE_CURRENCY = "VND"
 
 # Tỷ giá gốc (VND cho 1 đơn vị ngoại tệ), độ biến động mỗi ngày và chênh lệch mua bán.
@@ -59,44 +60,9 @@ def maybe_fail(response: Response) -> None:
 
 # ------------------------------------------------- công cụ sinh chuỗi ngẫu nhiên
 
-_paths: dict[str, list[float]] = {}
-# Request chạy trên nhiều thread; khóa này ngăn hai thread cùng kéo dài một chuỗi
-# (nếu không, phần tử bị thêm hai lần và cả chuỗi lệch đi). RLock vì cpi() gọi inflation().
-_lock = threading.RLock()
-
-
-def shock(name: str, index: int) -> float:
-    """Số ngẫu nhiên chuẩn (trung bình 0) cho chuỗi `name` tại vị trí `index`.
-
-    Cùng (SEED, name, index) luôn ra cùng một số: đây là nền tảng của tính
-    tái lập.
-    """
-    return random.Random(f"{SEED}|{name}|{index}").gauss(0, 1)
-
-
-def mean_reverting(name: str, index: int, start: float, mean: float, pull: float,
-                   vol: float, low: float, high: float) -> float:
-    """Giá trị của chuỗi `name` ở vị trí `index`: bước ngẫu nhiên bị kéo về `mean`.
-
-    Mỗi bước: giá trị mới = giá trị cũ + pull * (mean - giá trị cũ) + vol * nhiễu.
-    Kết quả được nhớ lại, nên lần gọi sau chỉ tính thêm các bước còn thiếu.
-    """
-    with _lock:
-        path = _paths.setdefault(name, [start])
-        while len(path) <= index:
-            value = path[-1] + pull * (mean - path[-1]) + vol * shock(name, len(path))
-            path.append(min(max(value, low), high))
-        return path[index]
-
-
 def day_index(day: date) -> int:
     """Số ngày kể từ EPOCH."""
     return (day - EPOCH).days
-
-
-def month_index(year: int, month: int) -> int:
-    """Số tháng kể từ EPOCH (tháng 1/2020 là 0)."""
-    return (year - EPOCH.year) * 12 + month - 1
 
 
 def to_utc(value: datetime | None) -> datetime:
@@ -153,10 +119,18 @@ def fx_mid(currency: str, moment: datetime) -> float:
 
 @app.get("/fx-rates", response_model=FxResponse, dependencies=[Depends(maybe_fail)])
 def fx_rates(
-    at: datetime | None = Query(None, description="Thời điểm cần tỷ giá (ISO 8601). Mặc định: bây giờ."),
+    at: datetime | None = Query(
+        None, description="Thời điểm cần tỷ giá (ISO 8601), ví dụ 2026-12-19T10:00:00Z. "
+                          "Mặc định: bây giờ. Nếu dùng múi giờ có dấu +, phải mã hóa thành %2B "
+                          "(2026-12-19T10:00:00%2B07:00), vì dấu + trên URL bị hiểu là khoảng trắng."),
     currency: str | None = Query(None, description="Chỉ lấy một ngoại tệ, ví dụ USD."),
 ) -> FxResponse:
-    """Tỷ giá mua và bán của các ngoại tệ so với VND tại thời điểm `at`."""
+    """Tỷ giá mua và bán của các ngoại tệ so với VND tại thời điểm `at`.
+
+    Lưu ý khi truyền `at` từ dòng lệnh hoặc code: dùng hậu tố `Z` (UTC) hoặc mã hóa dấu `+`
+    của múi giờ thành `%2B`, nếu không máy chủ nhận được khoảng trắng và trả 422.
+    Không truyền múi giờ thì coi là UTC.
+    """
     moment = to_utc(at)
     check_range(moment, "at")
     wanted = [currency.upper()] if currency else list(CURRENCIES)
@@ -189,14 +163,6 @@ class InterestResponse(BaseModel):
     rates: list[InterestRate]
 
 
-def policy_rate(index: int) -> float:
-    """Lãi suất nền (kiểu lãi suất điều hành) của tháng thứ `index`.
-
-    Đổi theo tháng, dao động quanh 4,5%; lãi suất tiền gửi và cho vay bám theo nó.
-    """
-    return mean_reverting("policy", index, 0.045, 0.045, 0.15, 0.0015, 0.02, 0.09)
-
-
 @app.get("/interest-rates", response_model=InterestResponse, dependencies=[Depends(maybe_fail)])
 def interest_rates(
     on: date | None = Query(None, alias="date", description="Ngày áp dụng (YYYY-MM-DD). Mặc định: hôm nay."),
@@ -204,13 +170,11 @@ def interest_rates(
     """Biểu lãi suất tiền gửi và cho vay theo kỳ hạn, có hiệu lực trong tháng chứa `date`."""
     day = on or datetime.now(timezone.utc).date()
     check_range(datetime(day.year, day.month, day.day, tzinfo=timezone.utc), "date")
-    base = policy_rate(month_index(day.year, day.month))
+    index = month_index(day.year, day.month)
 
-    rates = [InterestRate(product="DEPOSIT", term_months=term,
-                          rate=round(max(base - 0.01 + 0.002 * math.sqrt(term), 0.005), 4))
+    rates = [InterestRate(product="DEPOSIT", term_months=term, rate=deposit_rate(index, term))
              for term in DEPOSIT_TERMS]
-    rates += [InterestRate(product="LOAN", term_months=term,
-                           rate=round(base + 0.03 + 0.0005 * term / 12, 4))
+    rates += [InterestRate(product="LOAN", term_months=term, rate=loan_rate(index, term))
               for term in LOAN_TERMS]
     return InterestResponse(date=day, rates=rates)
 
@@ -234,8 +198,8 @@ def inflation(index: int) -> float:
 
 def cpi(index: int) -> float:
     """Chỉ số CPI của tháng thứ `index`: tháng trước nhân với (1 + lạm phát / 12)."""
-    with _lock:
-        path = _paths.setdefault("cpi", [100.0])
+    with LOCK:
+        path = PATHS.setdefault("cpi", [100.0])
         while len(path) <= index:
             path.append(path[-1] * (1 + inflation(len(path)) / 12))
         return path[index]

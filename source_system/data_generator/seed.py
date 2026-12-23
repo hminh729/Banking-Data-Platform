@@ -26,10 +26,17 @@ import argparse
 import calendar
 import os
 import random
+import sys
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import psycopg
 from faker import Faker
+
+# Lãi suất thị trường nằm cùng chỗ với API (external_apis/rates.py) để dữ liệu ngân hàng bám theo
+# đúng biểu lãi suất mà API /interest-rates công bố.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "external_apis"))
+from rates import deposit_rate, loan_rate, month_index  # noqa: E402
 
 NOW = datetime.now(timezone.utc)
 
@@ -79,6 +86,18 @@ def add_months(value: datetime, months: int) -> datetime:
 
 def random_time(start: datetime, end: datetime) -> datetime:
     return start + timedelta(seconds=random.uniform(0, max((end - start).total_seconds(), 1)))
+
+
+def bank_loan_rate(when: datetime, term: int) -> float:
+    """Lãi suất cho vay của ngân hàng: mức thị trường của tháng đó, cộng biên theo từng khách."""
+    return round(loan_rate(month_index(when.year, when.month), term)
+                 + random.uniform(-0.005, 0.02), 4)
+
+
+def bank_deposit_rate(when: datetime, term: int) -> float:
+    """Lãi suất tiền gửi của ngân hàng: mức thị trường của tháng đó, cộng chênh lệch nhỏ."""
+    return round(deposit_rate(month_index(when.year, when.month), term)
+                 + random.uniform(-0.002, 0.006), 4)
 
 
 def money(value: float) -> int:
@@ -296,7 +315,7 @@ class Seeder:
             return []
         disbursed = random_time(history_start, latest)
         term = random.choice([12, 24, 36, 60])
-        rate = round(random.uniform(0.07, 0.14), 4)
+        rate = bank_loan_rate(disbursed, term)
         principal = money(MONTHLY_INCOME[segment] * random.uniform(3, 12))
         monthly = rate / 12
         installment = money(principal * monthly / (1 - (1 + monthly) ** -term))
@@ -357,7 +376,7 @@ class Seeder:
             return None
         opened = random_time(history_start, NOW - timedelta(days=1))
         term = random.choice([1, 3, 6, 12])
-        rate = round(random.uniform(0.035, 0.065), 4)
+        rate = bank_deposit_rate(opened, term)
         amount = money(MONTHLY_INCOME[segment] * random.uniform(1, 6))
         maturity = add_months(opened, term)
         deposit_id = self.take_id("deposit")

@@ -32,7 +32,8 @@ from datetime import datetime, timezone
 import psycopg
 from faker import Faker
 
-from seed import CITIES, MONTHLY_INCOME, SEGMENT_WEIGHTS, SEGMENTS, add_months, money
+from seed import (CITIES, MONTHLY_INCOME, SEGMENT_WEIGHTS, SEGMENTS, add_months,
+                  bank_deposit_rate, bank_loan_rate, money)
 
 LOCK_KEY = 728_001          # khóa advisory của Postgres, đảm bảo chỉ một db_writer chạy
 BANKS = ["VCB", "BIDV", "CTG", "TCB", "MBB", "ACB", "VPB"]
@@ -388,7 +389,7 @@ class Bank:
             return
         account_id, segment = row
         when, term = now(), random.choice([12, 24, 36, 60])
-        rate = round(random.uniform(0.07, 0.14), 4)
+        rate = bank_loan_rate(when, term)    # bám theo biểu lãi suất của API
         principal = money(MONTHLY_INCOME[segment] * random.uniform(3, 12))
         with self.conn.transaction():
             loan_id = self.one(
@@ -427,7 +428,7 @@ class Bank:
                        (account_id, amount, interest_rate, term_months,
                         open_date, maturity_date, status)
                    VALUES (%s, %s, %s, %s, %s, %s, 'ACTIVE') RETURNING deposit_id""",
-                (account_id, amount, round(random.uniform(0.035, 0.065), 4), term,
+                (account_id, amount, bank_deposit_rate(when, term), term,
                  when.date(), add_months(when, term).date()))[0]
             self.post(account_id, "DEBIT", "DEPOSIT_OPEN", amount, when, deposit_id=deposit_id)
         self.stats["new_deposit"] += 1
