@@ -1,0 +1,23 @@
+name: finbank
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-finbank}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-finbank}   # local learning only
+      POSTGRES_DB: ${POSTGRES_DB:-finbank}
+    command: ["postgres", "-c", "wal_level=logical"]     # needed later for CDC (Debezium)
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pg16data:/var/lib/postgresql/data                # path for postgres 16
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  pg16data:
