@@ -1,6 +1,6 @@
 # FinBank – Class diagram
 
-Khớp với class diagram `finbank` trong Visual Paradigm. Chi tiết khóa và giá trị cho phép: xem [`docs/erd.md`](../erd.md).
+Khớp với class diagram `finbank` trong Visual Paradigm. Chi tiết khóa và giá trị cho phép: xem [`docs/erd.md`](erd.md).
 Mọi bảng `core.*` có thêm `created_at`, `updated_at` (lược bỏ cho gọn).
 
 Đường nối `A "m1" --> "m2" B`: `m1` là số bản ghi của A ứng với một bản ghi của B, `m2` là số bản ghi của B ứng với một bản ghi của A.

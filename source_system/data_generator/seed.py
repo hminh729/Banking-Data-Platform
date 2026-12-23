@@ -1,7 +1,7 @@
 """Seed the FinBank source database with consistent historical data.
 
-    docker compose -f infrastructure/docker/docker-compose.yml down -v
-    docker compose -f infrastructure/docker/docker-compose.yml up -d --wait
+    docker compose down -v
+    docker compose up -d --wait
     uv run --env-file .env alembic upgrade head
     uv run --env-file .env python source_system/data_generator/seed.py --customers 1000
 
