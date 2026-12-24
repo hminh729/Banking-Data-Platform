@@ -1,6 +1,6 @@
 # FinBank – Class diagram
 
-Khớp với class diagram `finbank` trong Visual Paradigm. Chi tiết khóa và giá trị cho phép: xem [`docs/erd.md`](erd.md).
+Khớp với class diagram `finbank` trong Visual Paradigm (riêng `meta` chưa có trong đó). Chi tiết khóa và giá trị cho phép: xem [`docs/erd.md`](erd.md).
 Mọi bảng `core.*` có thêm `created_at`, `updated_at` (lược bỏ cho gọn).
 
 Đường nối `A "m1" --> "m2" B`: `m1` là số bản ghi của A ứng với một bản ghi của B, `m2` là số bản ghi của B ứng với một bản ghi của A.
@@ -149,6 +149,38 @@ classDiagram
         }
     }
 
+    namespace meta {
+        class runs {
+            +uuid run_id
+            +text dataset
+            +text status
+            +timestamptz started_at
+            +timestamptz finished_at
+            +text error
+        }
+        class files {
+            +bigint file_id
+            +uuid run_id
+            +text dataset
+            +text path
+            +bigint row_count
+            +bigint byte_size
+            +char sha256
+            +timestamptz created_at
+            +timestamptz verified_at
+            +jsonb verified_upto
+            +date data_date
+        }
+        class checkpoints {
+            +text dataset
+            +jsonb value
+            +uuid run_id
+            +timestamptz updated_at
+        }
+    }
+
+    files "0..*" --> "1" runs
+    checkpoints "0..*" --> "1" runs
     accounts "1..*" --> "1" branches
     accounts "0..*" --> "1" customers
     customers "1" --> "0..*" customer_address_history

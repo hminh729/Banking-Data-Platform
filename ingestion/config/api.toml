@@ -1,0 +1,29 @@
+# API giả lập (API_BASE_URL). method: date = mỗi ngày một lần | month = mỗi tháng một lần.
+type = "api"
+connection_env = "API_BASE_URL"
+owner = "hminh"
+# endpoint  đường dẫn gọi         param, value  tham số gửi kèm; {day} hoặc {month} được thay bằng kỳ
+# wait_on_404  404 nghĩa là chưa công bố: chờ lần sau
+defaults = { history_months = 12, max_attempts = 5, timeout_seconds = 10 }
+
+[datasets.fx_rates]
+method = "date"
+endpoint = "/fx-rates"
+param = "at"
+value = "{day}T00:00:00Z"
+description = "Tỷ giá lúc 00:00 UTC"
+
+[datasets.interest_rates]
+method = "month"
+endpoint = "/interest-rates"
+param = "date"
+value = "{month}-01"
+description = "Biểu lãi suất theo tháng"
+
+[datasets.macro_indicators]
+method = "month"
+endpoint = "/macro-indicators"
+param = "month"
+value = "{month}"
+wait_on_404 = true
+description = "CPI, GDP, thất nghiệp; công bố sau khi hết tháng"

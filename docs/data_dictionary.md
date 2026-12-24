@@ -1,6 +1,6 @@
 # Data dictionary – FinBank source database
 
-Nguồn tham chiếu: `source_system/postgres/migrations/sql/0001_initial_schema.sql`. Sơ đồ quan hệ: [`erd.md`](erd.md).
+Nguồn tham chiếu: `source_system/postgres/migrations/sql/`. Sơ đồ quan hệ: [`erd.md`](erd.md).
 Khi schema đổi (migration mới), cập nhật lại file này.
 
 ## Cách đọc
@@ -241,3 +241,49 @@ Cách `db_writer.py` sinh từng loại (mỗi lần chọn ngẫu nhiên một 
 | `LATE_ARRIVING` | `event_time` lùi 2–72 giờ; sổ cái ghi theo giờ nhận | lệnh đó |
 
 Lưu ý khi đánh giá bộ phát hiện: lệnh bình thường cũng có nhiễu, ví dụ khoảng 5% lệnh `CARD_POS` mang thành phố của cửa hàng thay vì nơi ở.
+
+## Schema `meta`
+
+Trạng thái của ingestion (`ingestion/`), **không ingest**. Migration `0002`.
+
+### `meta.runs`
+
+Grain: một lần chạy của một bộ dữ liệu.
+
+| Cột | Kiểu | NULL | Khóa | Ý nghĩa và ràng buộc |
+|---|---|---|---|---|
+| `run_id` | uuid | không | PK | |
+| `dataset` | text | không | | `<nguồn>.<tên>`, ví dụ `postgres.transactions` |
+| `status` | text | không | | `RUNNING`, `SUCCESS`, `FAILED` |
+| `started_at` | timestamptz | không | | |
+| `finished_at` | timestamptz | có | | NULL khi đang chạy |
+| `error` | text | có | | Lỗi của lần chạy `FAILED` |
+
+### `meta.files`
+
+Grain: một file thô đã lưu xong. Đây là catalog: file không có ở đây thì không được coi là dữ liệu.
+
+| Cột | Kiểu | NULL | Khóa | Ý nghĩa và ràng buộc |
+|---|---|---|---|---|
+| `file_id` | bigint | không | PK | |
+| `run_id` | uuid | không | FK → `runs` | |
+| `dataset` | text | không | | |
+| `path` | text | không | UK | Đường dẫn tính từ `STORAGE_URI` |
+| `row_count` | bigint | không | | ≥ 0 |
+| `byte_size` | bigint | không | | ≥ 0 |
+| `sha256` | char(64) | không | | Mã kiểm tra nội dung file |
+| `created_at` | timestamptz | không | | |
+| `verified_at` | timestamptz | có | | Lúc file được `verify` đối chiếu khớp; NULL = chưa |
+| `data_date` | date | có | | Ngày của dữ liệu trong file (`transactions`, API), trùng với `dt=`; NULL = `dt=` là ngày ingest |
+| `verified_upto` | jsonb | có | | Đã đối chiếu nguồn đến đâu: `{"key": N}` (cursor) hoặc `{"time": T}` (watermark); bảng full để NULL |
+
+### `meta.checkpoints`
+
+Grain: một bộ dữ liệu.
+
+| Cột | Kiểu | NULL | Khóa | Ý nghĩa và ràng buộc |
+|---|---|---|---|---|
+| `dataset` | text | không | PK | |
+| `value` | jsonb | không | | Mốc đã lấy đến đâu, tùy phương pháp |
+| `run_id` | uuid | không | FK → `runs` | Lần chạy dời mốc gần nhất |
+| `updated_at` | timestamptz | không | | |

@@ -46,7 +46,7 @@ Trạng thái: ⬜ chưa làm · 🟨 đang làm · ✅ xong
 | Giai đoạn | Trạng thái | Cập nhật |
 |---|---|---|
 | 0 (V1: database nguồn) | 🟨 | 2026-12-24 |
-| 1 (V2: batch ingestion) | ⬜ | |
+| 1 (V2: batch ingestion) | ✅ | 2026-12-24 |
 | 2 (V3: production pipeline) | ⬜ | |
 | 3 (V4a: warehouse) | ⬜ | |
 | 4 (V4b: data marts) | ⬜ | |
@@ -80,6 +80,17 @@ Trạng thái: ⬜ chưa làm · 🟨 đang làm · ✅ xong
 - **Quyết định:** thẻ, khoản vay, tiền gửi nối với khách và chi nhánh qua `accounts`. Index của bài `EXPLAIN` không giữ lại, schema vẫn ở migration `0001`.
 - **Giao dịch bất thường:** `db_writer.py` sinh 6 loại và ghi đáp án vào `sim.ground_truth`; quy tắc sinh ở `docs/data_dictionary.md`. Dữ liệu seed không có bất thường.
 - **Còn thiếu:** `docs/analytics_queries.sql` có dòng ghi chú chưa đặt sau `--` nên chạy cả file sẽ lỗi, và các con số ghi chú trong đó là của bộ dữ liệu cũ. `file_writer` chưa chạy thử trên bộ 100.000 khách (`db_writer` đã chạy 5 phút ngày 2026-12-24: số dư khớp sổ cái, đủ 6 loại bất thường). Thu nhập khách nay dùng chung `monthly_income()` giữa `seed.py` và `db_writer.py`, nhưng database `finbank` hiện tại seed bằng công thức cũ nên lương lịch sử lệch mức với lương mới cho tới khi seed lại.
+
+### Giai đoạn 1 (V2)
+- **Đã có:** khung ingestion (`ingestion/`): cấu hình 14 bộ dữ liệu, storage theo `STORAGE_URI`, schema `meta` (migration `0002`–`0004`), khung chạy lưu file rồi mới dời checkpoint. Nguồn PostgreSQL (`sources/postgres.py`): full, cursor, watermark theo batch. Nguồn CSV (`sources/csv_files.py`): tải nguyên file mới, dòng hỏng ghi vào `rejected/`. Nguồn API (`sources/api.py`): theo ngày hoặc tháng, retry với backoff và `Retry-After`. Lệnh `datasets`, `check`, `run`, `verify`, `status`.
+- **Cách chạy / kiểm tra:** [`docs/ingestion.md`](docs/ingestion.md). `uv run --env-file .env pytest` qua 39 test trên database tạm và thư mục tạm. Người dùng đã chạy `run postgres` lên R2 (`s3://finbank`, 2026-12-24), `transactions` chia theo ngày (366 file) đã verify khớp; CSV và API chưa chạy thật.
+- **Giai đoạn sau dùng:** file thô ở `landing/<nguồn>/<bảng>/dt=YYYY-MM-DD/`; chỉ đọc file có trong `meta.files`. Biến `.env`: `STORAGE_URI`, `AWS_*`, `API_BASE_URL`.
+- **Quyết định:** không tạo database đích; `staging` và `upsert` để giai đoạn 3. `transactions` dùng cursor; `branches`, `merchants` full load; còn lại watermark (đọc lùi 5 phút). CDC sau này cho `cards`, và cho `transactions` khi làm cảnh báo thời gian thực. Docker Compose cho simulator để giai đoạn 2.
+- **Backfill:** `backfill <nguồn> --from --to`, không dời checkpoint; cột ngày lấy từ `date_column` trong cấu hình. `transactions` và API chia thư mục theo ngày dữ liệu (`meta.files.data_date`), backfill thay file cũ của ngày đó. Backfill mới kiểm tra bằng test.
+- **Đối chiếu:** `verify` chỉ tải file chưa đối chiếu (`meta.files.verified_at`); `verify --full` so lại mọi file, cần để thấy dòng bị xóa hoặc file cũ hỏng.
+- **Thêm nguồn:** database PostgreSQL khác chỉ cần thêm file `.toml` (`type`, `connection_env`) và một dòng `.env`; xem `docs/ingestion.md`. `meta` luôn ở `DATABASE_URL`.
+- **Kiểm chứng (2026-12-24):** chạy trọn ba nguồn trên database tạm và thư mục tạm, API giả lỗi 15%: chạy hai lần, dữ liệu mới và bản ghi sửa, backfill đều `verify --full` khớp; xóa một thẻ thì báo `thừa=1`. Lỗi giữa chừng và timeout kiểm bằng pytest.
+- **Còn thiếu:** CSV và API chưa chạy lên R2 thật (R2 đã kiểm với PostgreSQL, cùng lớp storage). Dòng bị xóa chỉ thấy khi `verify --full`, chờ CDC. File thô có thể chứa một khóa nhiều lần, bên đọc lấy bản mới nhất. `staging`/`upsert` để giai đoạn 3.
 
 ---
 
@@ -219,11 +230,11 @@ Ba nguồn:
 
 **Deliverable**
 
-- [ ] Framework chạy bằng CLI, cấu hình riêng cho từng nguồn.
-- [ ] Full load và incremental load, checkpoint lưu trong PostgreSQL.
-- [ ] Lưu file thô vào R2 qua lớp storage, cấu hình bằng `STORAGE_URI`.
-- [ ] Retry, xử lý rate limit, logging, unit test, tài liệu.
-- [ ] Backfill được một ngày hoặc một khoảng ngày.
+- [x] Framework chạy bằng CLI, cấu hình riêng cho từng nguồn.
+- [x] Full load và incremental load, checkpoint lưu trong PostgreSQL.
+- [x] Lưu file thô vào R2 qua lớp storage, cấu hình bằng `STORAGE_URI`.
+- [x] Retry, xử lý rate limit, logging, unit test, tài liệu.
+- [x] Backfill được một ngày hoặc một khoảng ngày.
 
 **Bài kiểm tra bắt buộc:** chạy hai lần; làm lỗi giữa chừng rồi chạy lại; API trả 429, 500, timeout; cập nhật một bản ghi cũ; xóa một bản ghi nguồn.
 

@@ -1,0 +1,10 @@
+# File CSV do file_writer xuất. method: file_name = chỉ tải file chưa tải.
+type = "csv"
+owner = "hminh"
+
+[datasets.payment_orders]
+method = "file_name"
+source_dir = "data/landing/payments"
+key = "payment_id"
+date_column = "event_time"    # dùng khi backfill
+description = "Lệnh thanh toán, kể cả thất bại"

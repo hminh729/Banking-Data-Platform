@@ -4,7 +4,7 @@ Nguồn tham chiếu: `source_system/postgres/migrations/sql/0001_initial_schema
 Khi schema đổi (migration mới), cập nhật lại file này.
 Mô tả từng cột: [`data_dictionary.md`](data_dictionary.md).
 
-Có 3 schema:
+Có 3 schema nghiệp vụ và simulator, cùng schema `meta` của ingestion (không nối với ba schema kia, mô tả ở [`data_dictionary.md`](data_dictionary.md)):
 
 | Schema | Vai trò | Ingest |
 |---|---|---|

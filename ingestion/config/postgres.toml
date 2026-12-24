@@ -1,0 +1,82 @@
+# Dữ liệu nghiệp vụ lấy từ PostgreSQL.
+# method: full = lấy toàn bộ | watermark = theo updated_at | cursor = theo khóa tăng dần
+#   type            loại nguồn (postgres | csv | api)
+#   connection_env  tên biến trong .env chứa chuỗi kết nối của database này
+# Mỗi khối [datasets.<tên>] là một bảng:
+#   table  bảng nguồn            key  cột khóa chính
+#   batch_size  số dòng mỗi file
+#   date_column  cột ngày dùng khi backfill
+#   overlap_minutes  watermark đọc lùi bao nhiêu phút
+type = "postgres"
+connection_env = "DATABASE_URL"
+owner = "hminh"
+defaults = { batch_size = 500000, overlap_minutes = 5 }
+
+[datasets.transactions]
+table = "core.transactions"
+method = "cursor"
+key = "transaction_id"
+date_column = "txn_time"
+partition_by_date = true      # thư mục dt= là ngày của date_column
+description = "Sổ cái, chỉ thêm"
+
+[datasets.accounts]
+table = "core.accounts"
+method = "watermark"
+key = "account_id"
+date_column = "updated_at"
+description = "Tài khoản và số dư hiện tại"
+
+[datasets.cards]
+table = "core.cards"
+method = "watermark"
+key = "card_id"
+date_column = "updated_at"
+description = "Thẻ. Chưa thấy được thẻ bị xóa cho đến khi có CDC"
+
+[datasets.customers]
+table = "core.customers"
+method = "watermark"
+key = "customer_id"
+date_column = "updated_at"
+description = "Khách hàng"
+
+[datasets.customer_address_history]
+table = "core.customer_address_history"
+method = "watermark"
+key = "history_id"
+date_column = "updated_at"
+description = "Lịch sử địa chỉ"
+
+[datasets.loans]
+table = "core.loans"
+method = "watermark"
+key = "loan_id"
+date_column = "updated_at"
+description = "Khoản vay"
+
+[datasets.loan_payment_history]
+table = "core.loan_payment_history"
+method = "watermark"
+key = "repayment_id"
+date_column = "updated_at"
+description = "Kỳ trả nợ"
+
+[datasets.deposits]
+table = "core.deposits"
+method = "watermark"
+key = "deposit_id"
+date_column = "updated_at"
+description = "Tiền gửi có kỳ hạn"
+
+[datasets.branches]
+table = "core.branches"
+method = "full"
+key = "branch_id"
+description = "Danh mục chi nhánh"
+
+[datasets.merchants]
+table = "payments.merchants"
+method = "full"
+key = "merchant_id"
+description = "Danh mục cửa hàng"
