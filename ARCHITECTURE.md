@@ -5,7 +5,7 @@ Lộ trình và tiêu chí hoàn thành từng giai đoạn: [`ROADMAP.md`](ROAD
 
 ## Trạng thái hiện tại
 
-Đang ở giai đoạn 0 (V1: database nguồn). Mới có hệ thống nguồn.
+Tiến độ từng giai đoạn: mục **Tiến độ** trong [`ROADMAP.md`](ROADMAP.md).
 
 | Có code | Còn trống (chỉ có `.gitkeep`) |
 |---|---|
@@ -81,9 +81,3 @@ uv run uvicorn api:app --app-dir source_system/external_apis --port 8000
 
 Làm lại từ đầu: `docker compose down -v` (xóa toàn bộ database),
 đồng thời dọn `data/landing/` để không lẫn CSV cũ.
-
-## Việc còn thiếu
-
-- Chưa chèn giao dịch bất thường; `sim.ground_truth` chưa được ghi.
-- Chưa có data dictionary và so sánh `EXPLAIN ANALYZE`.
-- `README.md` đang trống; chưa có test.

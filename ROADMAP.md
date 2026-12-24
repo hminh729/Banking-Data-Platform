@@ -37,6 +37,51 @@ Giai đoạn 0–7 mất khoảng 23–31 tuần, chưa tính capstone.
 
 **Cách học:** làm đúng thứ tự. Mỗi giai đoạn chỉ xong khi đạt tiêu chí hoàn thành. Đừng học Kafka trước khi nắm chắc batch và Airflow.
 
+## Tiến độ
+
+Mục này cho biết dự án **đang có gì**. Đọc trước khi code, cập nhật sau khi code.
+
+Trạng thái: ⬜ chưa làm · 🟨 đang làm · ✅ xong
+
+| Giai đoạn | Trạng thái | Cập nhật |
+|---|---|---|
+| 0 (V1: database nguồn) | 🟨 | 2026-12-24 |
+| 1 (V2: batch ingestion) | ⬜ | |
+| 2 (V3: production pipeline) | ⬜ | |
+| 3 (V4a: warehouse) | ⬜ | |
+| 4 (V4b: data marts) | ⬜ | |
+| 5 (V5: Spark) | ⬜ | |
+| 6 (V6: streaming) | ⬜ | |
+| 7 (V7: lakehouse) | ⬜ | |
+| 8 (V8: capstone) | ⬜ | |
+
+### Quy tắc đánh dấu
+
+1. Chỉ tick `[x]` ở Deliverable khi đã chạy và kiểm tra được. Làm dở thì để `[ ]`.
+2. Một giai đoạn chỉ ✅ khi mọi Deliverable đã tick và đạt tiêu chí **Hoàn thành khi**.
+3. Sau mỗi lần code, cập nhật bảng trạng thái và nhật ký của giai đoạn đó.
+4. Nhật ký chỉ ghi điều giai đoạn sau cần biết, theo mẫu dưới. Sửa mục cũ cho đúng hiện trạng, không chép lại lịch sử commit.
+
+```markdown
+### Giai đoạn N (Vx)
+- **Đã có:** thành phần và đường dẫn.
+- **Cách chạy / kiểm tra:** lệnh, và đã kiểm tra gì.
+- **Giai đoạn sau dùng:** bảng, file, schema, biến `.env`.
+- **Quyết định:** chọn gì, khác roadmap chỗ nào, vì sao.
+- **Còn thiếu:** việc chưa làm, lỗi đã biết.
+```
+
+### Nhật ký
+
+### Giai đoạn 0 (V1)
+- **Đã có:** schema `core`, `payments`, `sim` (`source_system/postgres/`); `seed.py`, `db_writer.py`, `file_writer.py` (`source_system/data_generator/`); API giả lập (`source_system/external_apis/`); ERD, class diagram, 22 truy vấn (`docs/`); `compose.yaml`.
+- **Cách chạy / kiểm tra:** xem [`ARCHITECTURE.md`](ARCHITECTURE.md).
+- **Giai đoạn sau dùng:** database `finbank` (`DATABASE_URL`); CSV ở `data/landing/payments/`; API cổng 8000.
+- **Quyết định:** thẻ, khoản vay, tiền gửi nối với khách và chi nhánh qua `accounts`.
+- **Còn thiếu:** data dictionary; so sánh `EXPLAIN ANALYZE`; chèn giao dịch bất thường vào `sim.ground_truth`; `docs/analytics_queries.sql` có dòng ghi chú chưa đặt sau `--` nên chạy cả file sẽ lỗi.
+
+---
+
 ## Môi trường chạy
 
 **Làm trên máy cá nhân trước.** Khi cần pipeline chạy 24/7 (từ giai đoạn 2) thì đưa lên VPS. Việc dùng VPS là tùy chọn.
@@ -127,9 +172,9 @@ Quy mô: 50 chi nhánh, 100.000 khách, 200.000 tài khoản, 20.000 khoản vay
 
 **Deliverable**
 
-- [ ] Schema SQL và generator.
+- [x] Schema SQL và generator.
 - [ ] ERD và data dictionary.
-- [ ] 20–30 truy vấn nghiệp vụ.
+- [x] 20–30 truy vấn nghiệp vụ.
 - [ ] So sánh `EXPLAIN ANALYZE` trước và sau khi tạo index.
 
 **Hoàn thành khi:** nhìn một database lạ, bạn đọc được schema và viết được truy vấn báo cáo.
