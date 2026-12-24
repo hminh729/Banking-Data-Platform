@@ -37,6 +37,53 @@ Giai đoạn 0–7 mất khoảng 23–31 tuần, chưa tính capstone.
 
 **Cách học:** làm đúng thứ tự. Mỗi giai đoạn chỉ xong khi đạt tiêu chí hoàn thành. Đừng học Kafka trước khi nắm chắc batch và Airflow.
 
+## Môi trường chạy
+
+**Làm trên máy cá nhân trước.** Khi cần pipeline chạy 24/7 (từ giai đoạn 2) thì đưa lên VPS. Việc dùng VPS là tùy chọn.
+
+| Thành phần | Local | Server |
+|---|---|---|
+| PostgreSQL, Airflow, Kafka, Debezium, Spark | Docker Compose | Docker Compose trên VPS |
+| Object storage, giai đoạn 1–2 | Cloudflare R2 (`finbank-dev`) | Cloudflare R2 (`finbank-prod`) |
+| Object storage, từ giai đoạn 3 | Google Cloud Storage | Google Cloud Storage |
+| Iceberg catalog (từ giai đoạn 7) | Iceberg REST catalog | Iceberg REST catalog |
+| Warehouse | DuckDB hoặc BigQuery | BigQuery |
+
+Để chuyển lên server không phải viết lại, giữ các quy tắc sau từ đầu:
+
+- Mọi service chạy được bằng Docker Compose, code Python đóng thành image.
+- Địa chỉ, mật khẩu, bucket, đường dẫn đọc từ `.env`. Không ghi cứng đường dẫn máy cá nhân.
+- Đọc ghi object storage qua API S3.
+- Dữ liệu nằm trong volume; service có `healthcheck` và `restart`.
+- Pipeline tắt vài ngày, bật lại vẫn backfill được, không trùng, không thiếu.
+
+Khi lên VPS:
+
+- Đổi mật khẩu mặc định, không mở cổng PostgreSQL hay Kafka ra internet.
+- Theo dõi dung lượng đĩa: Debezium dừng lâu thì PostgreSQL giữ WAL lại và có thể làm đầy đĩa.
+- Ước lượng cần khoảng 16 GB RAM nếu chạy đủ mọi service cùng lúc.
+
+### Lộ trình object storage
+
+| Giai đoạn | Dùng | Lý do |
+|---|---|---|
+| 1–2 (V2, V3) | Cloudflare R2 | Không tính egress, chỉ cần access key, chưa phải học IAM của GCP |
+| Từ 3 (V4a trở đi) | Google Cloud Storage | BigQuery load thẳng từ GCS |
+
+Để đổi được dễ, từ V2:
+
+- Code đọc ghi file qua một lớp storage riêng, dùng `fsspec` (`s3fs` cho R2, `gcsfs` cho GCS).
+- Đường dẫn gốc lấy từ `STORAGE_URI` trong `.env` (`s3://...` hoặc `gs://...`), thông tin xác thực cũng ở `.env`.
+- Prefix thống nhất: `landing/<nguồn>/dt=YYYY-MM-DD/`.
+
+Chuyển sang GCS **trước khi tạo bảng Iceberg**: metadata của Iceberg ghi đường dẫn đầy đủ, nên đổi storage sau đó không chỉ là đổi tiền tố. Spark cần thêm GCS connector.
+
+**Chi phí** (kiểm tra lại trước khi dùng):
+
+- R2: miễn phí 10 GB-tháng, 1 triệu thao tác ghi, 10 triệu thao tác đọc, không tính egress.
+- GCS: phần miễn phí nhỏ (khoảng 5 GB, chỉ ở `us-central1`, `us-east1`, `us-west1`). Đọc dữ liệu từ ngoài Google có thể bị tính egress. Tạo bucket và dataset BigQuery ở vị trí tương thích, đặt budget alert.
+- BigQuery: miễn phí 10 GiB lưu trữ và 1 TiB query mỗi tháng.
+
 ---
 
 ## Giai đoạn 0: Nền tảng SQL và Database (V1)
@@ -128,6 +175,7 @@ Ba nguồn:
 
 - [ ] Framework chạy bằng CLI, cấu hình riêng cho từng nguồn.
 - [ ] Full load và incremental load, checkpoint lưu trong PostgreSQL.
+- [ ] Lưu file thô vào R2 qua lớp storage, cấu hình bằng `STORAGE_URI`.
 - [ ] Retry, xử lý rate limit, logging, unit test, tài liệu.
 - [ ] Backfill được một ngày hoặc một khoảng ngày.
 
@@ -156,10 +204,11 @@ Một DAG giao dịch gồm: extract, validate, load raw, kiểm tra trùng, đ�
 
 **Deliverable**
 
-- [ ] Toàn bộ service chạy bằng Docker Compose.
+- [ ] Toàn bộ service chạy bằng Docker Compose, gồm cả generator và API giả lập.
 - [ ] CI test code và deploy DAG, có phương án rollback.
 - [ ] Dashboard theo dõi pipeline, alert khi lỗi hoặc dữ liệu đến trễ.
 - [ ] Runbook xử lý sự cố.
+- [ ] (Tùy chọn) Triển khai lên VPS, chỉ đổi file `.env`.
 
 **Hoàn thành khi:** pipeline tự chạy hằng ngày và người khác vận hành được theo tài liệu. Bạn phân biệt được "hôm nay không có dữ liệu" với "pipeline lỗi".
 
@@ -200,6 +249,7 @@ Giai đoạn đáng đầu tư sâu nhất.
 - [ ] Giải thích vì sao không query trực tiếp bảng OLTP.
 - [ ] Đối soát tổng tiền giữa nguồn và warehouse.
 - [ ] Benchmark trước và sau partition, clustering.
+- [ ] Chuyển dữ liệu từ R2 sang GCS, chỉ đổi cấu hình, đối soát số file và số dòng.
 
 **Hoàn thành khi:** JOIN giữa fact và dimension không làm nhân đôi số liệu.
 
@@ -250,7 +300,7 @@ Lưu ý chi phí: incremental model và snapshot cần câu lệnh DML, mà BigQ
 - Catalyst, AQE, broadcast join, sort-merge join, data skew, spill, memory.
 - Small files, compaction, repartition và coalesce.
 
-**Công cụ:** PySpark, Spark UI, Parquet, DuckDB, object storage (SeaweedFS hoặc GCS).
+**Công cụ:** PySpark, Spark UI, Parquet, DuckDB, Google Cloud Storage.
 
 **Project V5:** sinh 10–100 triệu giao dịch, làm sạch và tổng hợp bằng PySpark.
 
@@ -288,6 +338,8 @@ Spark không mặc định nhanh hơn PostgreSQL hay DuckDB. Mục tiêu là tì
 PostgreSQL ─WAL─► Debezium ─► Kafka ─► Spark Streaming ─► Serving + cảnh báo
 ```
 
+Bảng nào đã chạy CDC thì tắt ingestion batch của bảng đó, để Bronze không nhận cùng dữ liệu từ hai đường.
+
 **Bài kiểm tra:** restart broker; kill consumer; gửi lại event; event sai thứ tự; xóa bản ghi; mất checkpoint; consumer lag tăng.
 
 **Hoàn thành khi:** service restart mà dữ liệu đích không sai.
@@ -302,7 +354,7 @@ PostgreSQL ─WAL─► Debezium ─► Kafka ─► Spark Streaming ─► Serv
 - Snapshot, time travel, schema evolution, partition evolution, compaction, concurrent write.
 - Tách compute và storage.
 
-**Công cụ:** SeaweedFS hoặc GCS, Parquet, Apache Iceberg, Iceberg catalog, Spark, Trino.
+**Công cụ:** Google Cloud Storage, Parquet, Apache Iceberg, Iceberg REST catalog, Spark, Trino.
 
 Bản community của MinIO đã ngừng duy trì trong năm 2026, nên chọn công cụ khác cho project mới.
 
@@ -338,48 +390,68 @@ Bản community của MinIO đã ngừng duy trì trong năm 2026, nên chọn c
 
 - **Lakehouse (Iceberg)** giữ Bronze và Silver: dữ liệu thô và dữ liệu sạch.
 - **Warehouse (BigQuery)** giữ Gold: fact, dimension, data mart do dbt xây.
-- Airflow nạp dữ liệu Silver sang BigQuery rồi chạy dbt.
+- Airflow đọc Silver (PyIceberg hoặc Spark), nạp vào dataset `staging` của BigQuery bằng load job, rồi chạy dbt.
 - **Trino** dùng để query trực tiếp lakehouse khi cần khám phá dữ liệu.
 
-Muốn chạy hoàn toàn trên máy cá nhân: thay BigQuery bằng dbt chạy trên Trino, ghi Gold thành bảng Iceberg. Một số cú pháp SQL và cấu hình incremental sẽ phải sửa.
+Muốn chạy hoàn toàn trên máy cá nhân: thay GCS bằng SeaweedFS, thay BigQuery bằng dbt chạy trên Trino, ghi Gold thành bảng Iceberg. Một số cú pháp SQL và cấu hình incremental sẽ phải sửa.
 
 ## Luồng dữ liệu khi hoàn thiện
 
 ```mermaid
 flowchart TD
-    PG[(PostgreSQL<br/>nghiệp vụ)]
-    CSV[File CSV<br/>thanh toán]
-    API[API ngoài<br/>tỷ giá, lãi suất]
+    subgraph SRC["Máy local hoặc VPS: nguồn và ingestion"]
+        PG[(PostgreSQL<br/>nghiệp vụ)]
+        CSV[File CSV<br/>thanh toán]
+        API[API ngoài<br/>tỷ giá, lãi suất]
+        DBZ[Debezium]
+        KF[Kafka]
+        STR[Spark Streaming]
+        ALERT[Cảnh báo giao dịch]
+    end
 
-    PG -->|WAL| DBZ[Debezium] --> KF[Kafka]
-    CSV --> LAND[Landing<br/>object storage]
-    API --> LAND
+    subgraph LAKE["Google Cloud Storage"]
+        LAND[Landing<br/>CSV, JSON thô]
+        BRZ[Bronze<br/>Iceberg]
+        SLV[Silver<br/>Iceberg]
+    end
 
-    KF --> STR[Spark Streaming]
+    subgraph BQ["BigQuery"]
+        STG[staging]
+        GOLD[Gold<br/>fact, dim SCD2, marts]
+    end
+
+    subgraph SERVE["Máy local hoặc VPS: serving"]
+        SRV[PostgreSQL serving<br/>FastAPI]
+        BI[Dashboard]
+        ML[Feature fraud, churn]
+        AI[AI Assistant]
+    end
+
+    PG -->|WAL| DBZ --> KF --> STR
     STR --> BRZ
-    STR --> ALERT[Cảnh báo giao dịch]
-    LAND -->|Spark batch| BRZ[Bronze<br/>Iceberg]
-
-    BRZ -->|làm sạch, dedup| SLV[Silver<br/>Iceberg]
-    SLV -->|nạp| WH[(BigQuery)]
-    WH -->|dbt| GOLD[Gold<br/>fact, dim, marts]
-
-    GOLD --> BI[Dashboard]
-    GOLD --> ML[Feature cho fraud, churn]
-    GOLD --> SRV[PostgreSQL serving<br/>FastAPI]
-    SRV --> AI[AI Assistant]
+    STR --> ALERT
+    CSV --> LAND
+    API --> LAND
+    LAND -->|Spark batch| BRZ
+    BRZ -->|làm sạch, dedup| SLV
+    SLV -->|Airflow load| STG
+    STG -->|dbt| GOLD
+    GOLD --> BI
+    GOLD --> ML
+    GOLD --> SRV
     ML --> SRV
+    SRV --> AI
 ```
 
-Airflow điều phối các bước batch. Prometheus và Grafana giám sát toàn hệ thống.
+Airflow điều phối các bước batch. Prometheus và Grafana giám sát toàn hệ thống. Iceberg catalog quản lý metadata của Bronze và Silver.
 
 | Bước | Việc xảy ra |
 |---|---|
 | 1. Phát sinh | Simulator ghi PostgreSQL, thả file CSV, API trả tỷ giá và lãi suất |
-| 2. Thu thập | Thay đổi trong PostgreSQL đi qua Debezium và Kafka; CSV và API được Airflow lấy theo lịch |
+| 2. Thu thập | Thay đổi trong PostgreSQL đi qua Debezium và Kafka (trước giai đoạn 6 là batch theo lịch); CSV và API được Airflow lấy theo lịch |
 | 3. Bronze | Lưu nguyên bản, chỉ thêm metadata |
 | 4. Silver | Dedup, ép kiểu, chuẩn hóa múi giờ và tiền tệ, áp dụng insert, update, delete, tách dòng lỗi |
-| 5. Gold | dbt xây fact, dimension (SCD2) và data mart |
+| 5. Gold | Nạp Silver vào BigQuery, dbt xây fact, dimension (SCD2) và data mart |
 | 6. Sử dụng | Dashboard, Customer 360, feature ML, API, AI Assistant |
 | Song song | Luồng streaming cảnh báo giao dịch bất thường gần thời gian thực |
 
