@@ -74,11 +74,12 @@ Trạng thái: ⬜ chưa làm · 🟨 đang làm · ✅ xong
 ### Nhật ký
 
 ### Giai đoạn 0 (V1)
-- **Đã có:** schema `core`, `payments`, `sim` (`source_system/postgres/`); `seed.py`, `db_writer.py`, `file_writer.py` (`source_system/data_generator/`); API giả lập (`source_system/external_apis/`); ERD, class diagram, 22 truy vấn (`docs/`); `compose.yaml`.
-- **Cách chạy / kiểm tra:** xem [`ARCHITECTURE.md`](ARCHITECTURE.md).
+- **Đã có:** schema `core`, `payments`, `sim` (`source_system/postgres/`); `seed.py`, `db_writer.py`, `file_writer.py` (`source_system/data_generator/`); API giả lập (`source_system/external_apis/`); ERD, class diagram, data dictionary, 22 truy vấn, bài so sánh `EXPLAIN ANALYZE` (`docs/`); `compose.yaml`.
+- **Cách chạy / kiểm tra:** xem [`ARCHITECTURE.md`](ARCHITECTURE.md) và [`docs/explain_analyze.md`](docs/explain_analyze.md). Database hiện tại seed 100.000 khách (196.976 tài khoản, 3,83 triệu giao dịch), số dư khớp sổ cái.
 - **Giai đoạn sau dùng:** database `finbank` (`DATABASE_URL`); CSV ở `data/landing/payments/`; API cổng 8000.
-- **Quyết định:** thẻ, khoản vay, tiền gửi nối với khách và chi nhánh qua `accounts`.
-- **Còn thiếu:** data dictionary; so sánh `EXPLAIN ANALYZE`; chèn giao dịch bất thường vào `sim.ground_truth`; `docs/analytics_queries.sql` có dòng ghi chú chưa đặt sau `--` nên chạy cả file sẽ lỗi.
+- **Quyết định:** thẻ, khoản vay, tiền gửi nối với khách và chi nhánh qua `accounts`. Index của bài `EXPLAIN` không giữ lại, schema vẫn ở migration `0001`.
+- **Giao dịch bất thường:** `db_writer.py` sinh 6 loại và ghi đáp án vào `sim.ground_truth`; quy tắc sinh ở `docs/data_dictionary.md`. Dữ liệu seed không có bất thường.
+- **Còn thiếu:** `docs/analytics_queries.sql` có dòng ghi chú chưa đặt sau `--` nên chạy cả file sẽ lỗi, và các con số ghi chú trong đó là của bộ dữ liệu cũ. `file_writer` chưa chạy thử trên bộ 100.000 khách (`db_writer` đã chạy 5 phút ngày 2026-12-24: số dư khớp sổ cái, đủ 6 loại bất thường). Thu nhập khách nay dùng chung `monthly_income()` giữa `seed.py` và `db_writer.py`, nhưng database `finbank` hiện tại seed bằng công thức cũ nên lương lịch sử lệch mức với lương mới cho tới khi seed lại.
 
 ---
 
@@ -173,9 +174,9 @@ Quy mô: 50 chi nhánh, 100.000 khách, 200.000 tài khoản, 20.000 khoản vay
 **Deliverable**
 
 - [x] Schema SQL và generator.
-- [ ] ERD và data dictionary.
+- [x] ERD và data dictionary.
 - [x] 20–30 truy vấn nghiệp vụ.
-- [ ] So sánh `EXPLAIN ANALYZE` trước và sau khi tạo index.
+- [x] So sánh `EXPLAIN ANALYZE` trước và sau khi tạo index.
 
 **Hoàn thành khi:** nhìn một database lạ, bạn đọc được schema và viết được truy vấn báo cáo.
 

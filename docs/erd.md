@@ -2,6 +2,7 @@
 
 Nguồn tham chiếu: `source_system/postgres/migrations/sql/0001_initial_schema.sql`.
 Khi schema đổi (migration mới), cập nhật lại file này.
+Mô tả từng cột: [`data_dictionary.md`](data_dictionary.md).
 
 Có 3 schema:
 

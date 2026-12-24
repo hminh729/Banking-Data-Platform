@@ -28,7 +28,7 @@ api.py (FastAPI) ─► /fx-rates, /interest-rates, /macro-indicators, /health
 source_system/
   data_generator/
     seed.py          lịch sử ban đầu (một lần, database rỗng)
-    db_writer.py     sinh sự kiện mới liên tục: payment, khách, vay, tiền gửi, trả nợ
+    db_writer.py     sinh sự kiện mới liên tục: payment, khách, vay, tiền gửi, trả nợ, bất thường
     file_writer.py   xuất payment_orders mới ra CSV theo batch
   external_apis/
     api.py           API giả lập
@@ -40,6 +40,8 @@ compose.yaml                               PostgreSQL 16, wal_level=logical
 docs/erd.md                                ERD và ghi chú thiết kế
 docs/finbank_classdiagram.md               class diagram, khớp Visual Paradigm
 docs/analytics_queries.sql                 truy vấn nghiệp vụ
+docs/data_dictionary.md                    mô tả từng bảng, cột
+docs/explain_analyze.md, .sql              bài tập index và EXPLAIN ANALYZE
 data/                                      file sinh ra, không commit
 ```
 
@@ -63,7 +65,7 @@ data/                                      file sinh ra, không commit
 - Chỉ chạy một bản `db_writer` và một bản `file_writer` (advisory lock).
 - File CSV đã xuất không bị sửa; ghi qua `.tmp` rồi đổi tên.
 - Tiền dùng `NUMERIC(18,2)`. Bảng `core.*` có `created_at`, `updated_at` (trigger tự cập nhật).
-- Schema đổi thì thêm migration mới, cập nhật `docs/erd.md` và class diagram.
+- Schema đổi thì thêm migration mới, cập nhật `docs/erd.md`, `docs/data_dictionary.md` và class diagram.
 - Index phân tích cố ý chưa tạo, để làm bài `EXPLAIN ANALYZE`.
 
 ## Cách chạy

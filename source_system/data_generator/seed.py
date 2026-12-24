@@ -112,6 +112,14 @@ def copy_rows(cur: psycopg.Cursor, table: str, rows: list[tuple]) -> None:
             copy.write_row(row)
 
 
+def monthly_income(customer_id: int, segment: str) -> float:
+    """Thu nhập tháng của một khách, suy ra từ mã khách.
+
+    seed.py và db_writer.py cùng dùng hàm này nên lương không đổi mức khi chuyển từ
+    lịch sử sang dữ liệu mới."""
+    return MONTHLY_INCOME[segment] * random.Random(customer_id).lognormvariate(0, 0.3)
+
+
 class Seeder:
     def __init__(self, months: int, spend_per_month: int, fake: Faker) -> None:
         self.start = add_months(NOW, -months)
@@ -157,7 +165,7 @@ class Seeder:
             self.add_card(main, "CREDIT")
 
         events += self.cash_events(
-            accounts, segment, activity, churning, history_start, closed_at)
+            customer_id, accounts, segment, activity, churning, history_start, closed_at)
 
         # Apply everything in time order so that running balances are correct.
         events.sort(key=lambda event: event[0])
@@ -266,10 +274,10 @@ class Seeder:
         return (when, random.random(), account,
                 lambda t, a: self.post(t, a, direction, kind, amount, loan_id, deposit_id))
 
-    def cash_events(self, accounts: list[dict], segment: str, activity: float,
+    def cash_events(self, customer_id: int, accounts: list[dict], segment: str, activity: float,
                     churning: bool, history_start: datetime,
                     closed_at: datetime | None) -> list[tuple]:
-        income = MONTHLY_INCOME[segment] * random.lognormvariate(0, 0.3)
+        income = monthly_income(customer_id, segment)
         events = [self.entry(a["opened"] if a["opened"] > self.start else history_start,
                              a, "CREDIT", "CASH_DEPOSIT", money(income * random.uniform(0.5, 2)))
                   for a in accounts]
